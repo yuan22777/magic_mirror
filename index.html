@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>現代魔鏡 · Mirror of Today</title>
+  <link rel="stylesheet" href="styles.css?v=20260501c">
+</head>
+<body>
+  <video id="mirror-video" autoplay playsinline muted aria-hidden="true"></video>
+  <div class="mirror-tint" aria-hidden="true"></div>
+  <div class="aurora aurora-a" aria-hidden="true"></div>
+  <div class="aurora aurora-b" aria-hidden="true"></div>
+  <div class="starfield" aria-hidden="true"></div>
+
+  <div id="gate" class="gate">
+    <div class="gate-card glass">
+      <div class="sigil" aria-hidden="true">◈</div>
+      <p class="eyebrow">MIRROR OF TODAY</p>
+      <h1>現代魔鏡</h1>
+      <p class="gate-copy">
+        允許使用鏡頭後，魔鏡就會甦醒。<br>
+        讓它為你播報今日星座運勢，或抽取一張塔羅指引牌。
+      </p>
+      <button id="start-camera" class="btn btn-primary" type="button">
+        <span class="btn-icon" aria-hidden="true">✦</span> 開啟魔鏡
+      </button>
+      <p id="camera-error" class="camera-error" hidden></p>
+      <p class="privacy-note">影像僅在本機瀏覽器中顯示，不會上傳或儲存。</p>
+    </div>
+  </div>
+
+  <header class="topbar" id="topbar" hidden>
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◈</span>
+      <span class="brand-text"><strong>現代魔鏡</strong><small>MIRROR OF TODAY</small></span>
+    </div>
+    <div class="topbar-right">
+      <div class="chip weather-chip" id="weather-chip">
+        <span id="weather-icon" class="weather-icon" aria-hidden="true">🌤️</span>
+        <label class="sr-only" for="city-select">選擇城市</label>
+        <select id="city-select">
+          <option>基隆</option><option>台北</option><option>新北</option>
+          <option>桃園</option><option>新竹</option><option>苗栗</option>
+          <option>台中</option><option>彰化</option><option>南投</option>
+          <option>雲林</option><option>嘉義</option><option>台南</option>
+          <option>高雄</option><option>屏東</option><option>宜蘭</option>
+          <option>花蓮</option><option>台東</option><option>澎湖</option>
+          <option>金門</option><option>連江</option>
+        </select>
+        <span id="weather-temp" class="weather-temp">--°</span>
+        <span id="weather-desc" class="weather-desc">載入中</span>
+      </div>
+      <div class="chip clock-chip">
+        <span id="clock-time">--:--</span>
+        <small id="clock-date"></small>
+      </div>
+      <button id="face-toggle" class="icon-btn" type="button" aria-pressed="true" title="人臉辨識開／關">👤</button>
+      <button id="speech-toggle" class="icon-btn" type="button" aria-pressed="true" title="語音開／關">🔊</button>
+      <button id="stop-speech" class="icon-btn" type="button" title="停止語音">⏹</button>
+    </div>
+  </header>
+
+  <main id="mirror-ui" class="mirror-ui" hidden>
+    <section class="hero">
+      <p class="eyebrow">⟡ 鏡面感應中 ⟡</p>
+      <h2>鏡子啊，今天我的運勢如何？</h2>
+      <p class="subtitle">選一個星座，讓魔鏡開口；或讓塔羅替你指路。</p>
+    </section>
+
+    <section class="zodiac-picker" aria-label="選擇星座">
+      <div id="zodiac-list" class="zodiac-list"></div>
+    </section>
+
+    <section class="action-row" aria-label="魔鏡功能">
+      <button id="btn-horoscope" class="action-card glass" type="button">
+        <span class="action-glow glow-violet" aria-hidden="true"></span>
+        <span class="action-icon" aria-hidden="true">🔮</span>
+        <span class="action-text">
+          <strong>播報今日星座運勢</strong>
+          <small>讀取今日運勢，並由魔鏡語音朗讀</small>
+        </span>
+        <span class="action-arrow" aria-hidden="true">→</span>
+      </button>
+      <button id="btn-tarot" class="action-card glass" type="button">
+        <span class="action-glow glow-gold" aria-hidden="true"></span>
+        <span class="action-icon" aria-hidden="true">🃏</span>
+        <span class="action-text">
+          <strong>抽取線上塔羅</strong>
+          <small>直覺選牌，翻開今日的溫柔提醒</small>
+        </span>
+        <span class="action-arrow" aria-hidden="true">→</span>
+      </button>
+    </section>
+
+    <section id="face-panel" class="face-panel glass" hidden aria-label="人臉辨識">
+      <div class="face-panel-head">
+        <h4>人臉辨識星座播報</h4>
+        <small id="face-model-status" class="result-meta">模型未載入</small>
+      </div>
+      <p>登錄人物後，鏡頭偵測到該人物會自動選取星座並播報運勢。資料僅儲存在本機瀏覽器。</p>
+      <div class="face-controls">
+        <input id="face-name" type="text" maxlength="20" placeholder="人物名稱">
+        <select id="face-sign" aria-label="人物星座"></select>
+        <button id="face-register" class="btn btn-ghost btn-sm" type="button">登錄目前人臉</button>
+        <button id="face-clear" class="btn btn-ghost btn-sm" type="button">清除全部</button>
+      </div>
+      <div id="face-people" class="face-people"></div>
+    </section>
+
+    <section id="horoscope-card" class="result-card glass" hidden aria-live="polite">
+      <button class="card-close" type="button" data-close-horoscope aria-label="關閉運勢卡">×</button>
+      <div class="result-head">
+        <div class="result-sign">
+          <span id="h-symbol" class="result-symbol" aria-hidden="true">♒</span>
+          <div>
+            <p id="h-date" class="result-date"></p>
+            <h3 id="h-name"></h3>
+            <p id="h-meta" class="result-meta"></p>
+          </div>
+        </div>
+        <div class="result-score">
+          <span id="h-stars" class="stars"></span>
+          <span id="h-score-label" class="score-label"></span>
+        </div>
+      </div>
+      <p id="h-message" class="result-message"></p>
+      <div id="h-scores" class="score-grid"></div>
+      <div class="result-footer">
+        <div class="lucky-block">
+          <span class="mini-label">幸運色</span>
+          <span class="lucky-value"><i id="h-color-dot" class="color-dot"></i><span id="h-color-text"></span></span>
+        </div>
+        <div class="lucky-block">
+          <span class="mini-label">幸運數字</span>
+          <span id="h-number" class="lucky-value lucky-number"></span>
+        </div>
+        <div class="lucky-block tip-block">
+          <span class="mini-label">今日小叮嚀</span>
+          <span id="h-tip" class="tip-text"></span>
+        </div>
+      </div>
+      <p id="h-source" class="source-note"></p>
+    </section>
+
+    <p class="disclaimer">星座與塔羅內容僅供娛樂參考，請把選擇權留給自己。</p>
+  </main>
+
+  <div id="tarot-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-tarot></div>
+    <div class="tarot-stage glass" role="dialog" aria-modal="true" aria-label="線上塔羅抽牌">
+      <button class="card-close" type="button" data-close-tarot aria-label="關閉塔羅">×</button>
+      <p class="eyebrow">TAROT GUIDANCE</p>
+      <h3>今日指引牌</h3>
+      <p id="tarot-hint" class="tarot-hint">閉上眼睛深呼吸，憑直覺選一張牌。</p>
+      <div id="tarot-spread" class="tarot-spread"></div>
+      <div id="tarot-result" class="tarot-result" hidden>
+        <div class="tarot-reveal">
+          <div id="tarot-card-face" class="reveal-face" aria-hidden="true"></div>
+          <div class="reveal-info">
+            <p id="tarot-orientation" class="orientation"></p>
+            <h4 id="tarot-name"></h4>
+            <p id="tarot-meaning" class="tarot-meaning"></p>
+            <p id="tarot-advice" class="tarot-advice"></p>
+          </div>
+        </div>
+        <button id="tarot-again" class="btn btn-ghost" type="button">再抽一次</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="speech-status" class="speech-status" hidden>
+    <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <span id="speech-label">魔鏡正在說話…</span>
+  </div>
+  <div id="face-status" class="face-status glass" hidden>
+    <span id="face-status-text">人臉辨識載入中…</span>
+  </div>
+  <div id="toast" class="toast" hidden role="status"></div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script defer src="js/tarot-data.js?v=20260501"></script>
+  <script defer src="js/app.js?v=20260501b"></script>
+</body>
+</html>

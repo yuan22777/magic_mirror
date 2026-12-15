@@ -19,6 +19,8 @@ const state = {
   selectedSign: "",
   horoscopeAll: null,
   speechEnabled: true,
+  speechAudio: null,
+  speechAbort: null,
   tarotDrawn: false,
   stream: null,
   toastTimer: null,
@@ -110,23 +112,53 @@ async function loadHoroscopeAll(silent = true) {
   }
 }
 
-async function loadWeather(city = "台北") {
+async function loadWeather(city = "臺北") {
   const icon = $("weather-icon");
   const temp = $("weather-temp");
   const desc = $("weather-desc");
+  const fallback = () => {
+    icon.textContent = "⛅";
+    temp.textContent = "--°C";
+    desc.textContent = "多雲";
+    icon.title = "即時天氣連線失敗，顯示備援資料";
+  };
   try {
     const data = await apiGet(`/api/weather?city=${encodeURIComponent(city)}`);
-    icon.textContent = data.icon || "🌤️";
-    temp.textContent = data.temperature == null ? "--°" : `${Math.round(data.temperature)}°`;
-    desc.textContent = data.weather || "天氣";
-    icon.title = data.station ? `觀測站：${data.station}｜來源：${data.source}` : `來源：${data.source}`;
-  } catch (error) {
-    icon.textContent = "🌙";
-    temp.textContent = "--°";
-    desc.textContent = "天氣暫不可用";
-    icon.title = "無法取得天氣資料";
+    if (!data || data.available === false) { fallback(); return; }
+    icon.textContent = data.icon || "⛅";
+    temp.textContent = data.temperature == null ? "--°C" : `${Math.round(data.temperature)}°C`;
+    desc.textContent = data.weather || "多雲";
+    icon.title = data.source ? `來源：${data.source}` : "";
+  } catch (_) {
+    // 後端不可用時，直接嘗試 Open-Meteo（支援 CORS）
+    try {
+      const coords = {
+        "基隆":[25.1276,121.7392],"臺北":[25.033,121.5654],"新北":[25.012,121.465],"桃園":[24.9936,121.301],
+        "新竹":[24.8138,120.9675],"苗栗":[24.5602,120.8214],"臺中":[24.1477,120.6736],"彰化":[24.0518,120.5161],
+        "南投":[23.9609,120.9719],"雲林":[23.7092,120.4313],"嘉義":[23.4801,120.4491],"臺南":[22.9997,120.227],
+        "高雄":[22.6273,120.3014],"屏東":[22.6697,120.4869],"宜蘭":[24.7021,121.7378],"花蓮":[23.9872,121.6016],
+        "臺東":[22.7583,121.1444],"澎湖":[23.5711,119.5793],"金門":[24.4403,118.3200],"馬祖":[26.16,119.95]
+      };
+      const name = (city || "臺北").replace(/(特別市|自治市|市|縣)$/,"");
+      const c = coords[name] || coords["臺北"];
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${c[0]}&longitude=${c[1]}&current=temperature_2m,weather_code&timezone=Asia/Taipei`;
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("weather");
+      const j = await r.json();
+      const cur = j.current || {};
+      const code = Number(cur.weather_code ?? 3);
+      const map = {0:["晴朗","☀️"],1:["大致晴朗","🌤️"],2:["局部多雲","⛅"],3:["陰天","☁️"],45:["有霧","🌫️"],48:["霧凇","🌫️"],51:["細雨","🌦️"],53:["細雨","🌦️"],55:["綿綿細雨","🌧️"],61:["下雨","🌧️"],63:["下雨","🌧️"],65:["大雨","🌧️"],80:["陣雨","🌦️"],81:["陣雨","🌧️"],82:["強陣雨","⛈️"],95:["雷陣雨","⛈️"]};
+      const m = map[code] || ["多雲","⛅"];
+      icon.textContent = m[1];
+      temp.textContent = cur.temperature_2m == null ? "--°C" : `${Math.round(cur.temperature_2m)}°C`;
+      desc.textContent = m[0];
+      icon.title = "來源：Open-Meteo";
+    } catch (_) {
+      fallback();
+    }
   }
 }
+
 
 function fallbackSign(key) {
   const sign = SIGN_BY_KEY[key] || ZODIAC[0];
@@ -281,42 +313,98 @@ function horoscopeSpeech(data) {
   return parts.join(" ");
 }
 
-function speechVoices() {
-  try {
-    return window.speechSynthesis.getVoices();
-  } catch (error) {
-    return [];
-  }
+function speakWithBrowser(text) {
+  return new Promise((resolve, reject) => {
+    if (!("speechSynthesis" in window)) {
+      reject(new Error("瀏覽器不支援語音播放"));
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "zh-TW";
+    utterance.rate = 0.96;
+    utterance.pitch = 1;
+    const voices = window.speechSynthesis.getVoices();
+    const zhVoice = voices.find((v) => /zh-TW|zh_TW|cmn-Hant|Chinese.*Taiwan/i.test(`${v.lang} ${v.name}`))
+      || voices.find((v) => /^zh/i.test(v.lang));
+    if (zhVoice) utterance.voice = zhVoice;
+    utterance.onend = () => resolve();
+    utterance.onerror = (event) => {
+      if (event?.error === "canceled" || event?.error === "interrupted") resolve();
+      else reject(new Error(event?.error || "瀏覽器語音播放失敗"));
+    };
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  });
 }
 
-function speak(text) {
+async function speak(text) {
   if (!state.speechEnabled || !text) return;
-  if (!("speechSynthesis" in window)) {
-    showToast("這個瀏覽器不支援語音合成。");
-    return;
-  }
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  const voices = speechVoices();
-  const voice = voices.find((item) => /zh[-_]?tw/i.test(item.lang))
-    || voices.find((item) => /^zh/i.test(item.lang));
-  if (voice) utterance.voice = voice;
-  utterance.lang = voice?.lang || "zh-TW";
-  utterance.rate = 0.94;
-  utterance.pitch = 1.05;
-  utterance.volume = 1;
-
+  stopSpeech();
   const status = $("speech-status");
+  const label = $("speech-label");
+  const controller = new AbortController();
+  state.speechAbort = controller;
   status.hidden = false;
-  $("speech-label").textContent = "魔鏡正在說話…";
-  utterance.onend = () => { status.hidden = true; };
-  utterance.onerror = () => { status.hidden = true; };
-  window.speechSynthesis.speak(utterance);
+  label.textContent = "魔鏡正在準備語音…";
+  try {
+    const response = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      let detail = "語音生成失敗";
+      try {
+        const data = await response.json();
+        detail = data.detail || detail;
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    const blob = await response.blob();
+    if (controller.signal.aborted) return;
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    state.speechAudio = audio;
+    audio.onplay = () => { label.textContent = "魔鏡正在說話…"; };
+    const cleanup = () => {
+      if (state.speechAudio === audio) state.speechAudio = null;
+      URL.revokeObjectURL(url);
+      status.hidden = true;
+    };
+    audio.onended = cleanup;
+    audio.onerror = () => {
+      cleanup();
+      if (!controller.signal.aborted) showToast("語音播放失敗，請再試一次。");
+    };
+    await audio.play();
+  } catch (error) {
+    if (error?.name === "AbortError") return;
+    try {
+      label.textContent = "魔鏡正在說話…";
+      await speakWithBrowser(text);
+      if (state.speechAbort === controller) status.hidden = true;
+    } catch (fallbackError) {
+      if (error?.name === "AbortError") return;
+      status.hidden = true;
+      showToast(`語音播放失敗：${fallbackError?.message || error?.message || "未知錯誤"}`);
+    }
+  }
 }
 
 function stopSpeech() {
+  if (state.speechAbort) {
+    state.speechAbort.abort();
+    state.speechAbort = null;
+  }
+  if (state.speechAudio) {
+    state.speechAudio.pause();
+    state.speechAudio.currentTime = 0;
+    state.speechAudio = null;
+  }
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  $("speech-status").hidden = true;
+  const status = $("speech-status");
+  if (status) status.hidden = true;
 }
 
 async function handleHoroscope() {
